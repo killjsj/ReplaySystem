@@ -1,0 +1,25 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Build/">
+    <File Path="GameReferences.props" />
+  </Folder>
+  <Folder Name="/Scripts/">
+    <File Path="Replay.ps1" />
+    <File Path="TestReplay.ps1" />
+    <File Path="TestPersistence.ps1" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/ServerReplayTest.csproj" Id="8176db21-6af2-4d9f-b473-3805d10f3bb5">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+  <Project Path="ReplaySystem/ReplaySystem.csproj" Id="eac490fd-e569-4b4a-b61b-139ea066d076">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="Serialzer/Serialzer.csproj" Id="0b267069-35ed-4ab0-b04b-c8f1e529dc8c">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+</Solution>

@@ -1,0 +1,361 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Main.cs" id="1"]
+[ext_resource type="Script" path="res://Radar.cs" id="2"]
+[ext_resource type="Script" path="res://Timeline.cs" id="3"]
+
+[sub_resource type="SystemFont" id="Font"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Noto Sans CJK SC", "sans-serif")
+
+[sub_resource type="Theme" id="Theme"]
+default_font = SubResource("Font")
+default_font_size = 15
+
+[node name="Reviewer" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = SubResource("Theme")
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+script = ExtResource("1")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Layout"]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+
+[node name="Brand" type="Label" parent="Layout/Header"]
+unique_name_in_owner = true
+text = "ReplayReviewer"
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.34,0.9,0.8,1)
+
+[node name="Title" type="Label" parent="Layout/Header"]
+unique_name_in_owner = true
+text = "打开或拖入 .take / .npr"
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Pair" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "同名联读"
+button_pressed = true
+tooltip_text = "下次打开文件时同时读取同名 .take 和 .npr，也可直接选择两个文件"
+
+[node name="WorldView" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+visible = false
+text = "世界物件"
+tooltip_text = "切换相对坐标玩家与绝对坐标物件"
+
+[node name="Floor" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "近层"
+tooltip_text = "只显示所选玩家上下 6 米内的玩家和物件"
+
+[node name="ShowMap" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "地图"
+button_pressed = true
+
+[node name="Toys" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "Toy"
+button_pressed = true
+
+[node name="Pickups" type="CheckButton" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "地面物品"
+
+
+[node name="Fit" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "  适应画面  "
+
+
+[node name="Open" type="Button" parent="Layout/Header"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "  打开录像  "
+
+
+[node name="MapBar" type="HBoxContainer" parent="Layout"]
+theme_override_constants/separation = 8
+
+[node name="Zone" type="OptionButton" parent="Layout/MapBar"]
+unique_name_in_owner = true
+focus_mode = 0
+tooltip_text = "自动跟随选中玩家，或固定在一个区域"
+
+[node name="Seed" type="LineEdit" parent="Layout/MapBar"]
+unique_name_in_owner = true
+placeholder_text = "地图种子"
+custom_minimum_size = Vector2(118, 0)
+max_length = 10
+tooltip_text = "输入种子后回车，不需要先打开录像"
+
+[node name="Generate" type="Button" parent="Layout/MapBar"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "生成地图"
+
+[node name="OffPlan" type="CheckButton" parent="Layout/MapBar"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "图外设施"
+tooltip_text = "显示 079 底图轮廓外的门、电梯和固定设施"
+
+[node name="Status" type="Label" parent="Layout/MapBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "空格播放 / 暂停    ·    ← → 逐条    ·    滚轮缩放    ·    拖动平移    ·    双击适应画面"
+clip_text = true
+theme_override_colors/font_color = Color(0.62,0.75,0.86,1)
+
+[node name="Hover" type="Label" parent="Layout/MapBar"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 3
+clip_text = true
+theme_override_colors/font_color = Color(0.52,0.88,0.83,1)
+
+[node name="Body" type="HBoxContainer" parent="Layout"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Radar" type="Control" parent="Layout/Body"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+clip_contents = true
+script = ExtResource("2")
+
+[node name="Grid" type="Control" parent="Layout/Body/Radar"]
+show_behind_parent = true
+mouse_filter = 2
+
+[node name="Rooms" type="Node2D" parent="Layout/Body/Radar"]
+show_behind_parent = true
+
+[node name="World" type="Node2D" parent="Layout/Body/Radar"]
+show_behind_parent = true
+
+[node name="Ground" type="Node2D" parent="Layout/Body/Radar"]
+show_behind_parent = true
+
+[node name="Side" type="VBoxContainer" parent="Layout/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(310, 0)
+
+[node name="Tabs" type="HBoxContainer" parent="Layout/Body/Side"]
+
+[node name="People" type="Button" parent="Layout/Body/Side/Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+text = "玩家"
+
+[node name="Items" type="Button" parent="Layout/Body/Side/Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+text = "物品"
+
+[node name="ToyList" type="Button" parent="Layout/Body/Side/Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+text = "Toy"
+
+[node name="Variables" type="Button" parent="Layout/Body/Side/Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+text = "同步"
+tooltip_text = "查看当前对象的同步变量，按字段名、类型、值或 netId 搜索"
+
+[node name="Filter" type="LineEdit" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+placeholder_text = "搜索名称或编号    ·    双击列表定位"
+clear_button_enabled = true
+
+[node name="Players" type="ItemList" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 100)
+allow_reselect = true
+
+[node name="Details" type="RichTextLabel" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 125)
+selection_enabled = true
+text = "选择玩家查看状态与背包。\n\n切换到物品或 Toy 列表，双击可定位。"
+
+[node name="OpenHub" type="Button" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+visible = false
+text = "查看 ReferenceHub"
+
+[node name="SyncBar" type="HBoxContainer" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+visible = false
+
+[node name="SyncBack" type="Button" parent="Layout/Body/Side/SyncBar"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "← 返回"
+
+[node name="SyncTitle" type="Label" parent="Layout/Body/Side/SyncBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text_overrun_behavior = 3
+theme_override_colors/font_color = Color(0.51,0.86,0.95,1)
+
+[node name="VariablesView" type="RichTextLabel" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+visible = false
+size_flags_vertical = 3
+size_flags_stretch_ratio = 2.2
+custom_minimum_size = Vector2(0, 124)
+selection_enabled = true
+theme_override_constants/line_separation = 3
+
+[node name="Inspect" type="Button" parent="Layout/Body/Side"]
+unique_name_in_owner = true
+visible = false
+focus_mode = 0
+text = "射击参数"
+
+[node name="LogBar" type="HBoxContainer" parent="Layout"]
+
+[node name="SwitchLog" type="Button" parent="Layout/LogBar"]
+unique_name_in_owner = true
+focus_mode = 0
+visible = false
+text = "Messages"
+
+[node name="Section" type="Label" parent="Layout/LogBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Timeline    ·    角色 / 地图    ·    物品    ·    开枪 / 命中 / 伤害"
+clip_text = true
+
+[node name="Events" type="Control" parent="Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+script = ExtResource("3")
+
+[node name="Cursor" type="ColorRect" parent="Layout/Events"]
+visible = false
+mouse_filter = 2
+anchor_bottom = 1.0
+offset_right = 2.0
+
+[node name="Voice" type="Control" parent="Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+script = ExtResource("3")
+
+[node name="Cursor" type="ColorRect" parent="Layout/Voice"]
+visible = false
+mouse_filter = 2
+anchor_bottom = 1.0
+offset_right = 2.0
+
+[node name="Seek" type="HSlider" parent="Layout"]
+unique_name_in_owner = true
+focus_mode = 0
+step = 0.001
+
+[node name="Log" type="ItemList" parent="Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 104)
+allow_reselect = true
+
+[node name="Transport" type="HBoxContainer" parent="Layout"]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+
+[node name="Prev" type="Button" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "  上一条  "
+
+
+[node name="Play" type="Button" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "  播放  "
+
+
+[node name="Next" type="Button" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "  下一条  "
+
+
+[node name="Speed" type="OptionButton" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+
+[node name="Clock" type="Label" parent="Layout/Transport"]
+unique_name_in_owner = true
+text = "00:00.000"
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="SpeakerTitle" type="Label" parent="Layout/Transport"]
+unique_name_in_owner = true
+text = "语音轨"
+
+
+[node name="Speaker" type="OptionButton" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+custom_minimum_size = Vector2(186, 0)
+fit_to_longest_item = false
+clip_text = true
+
+[node name="Listen" type="CheckButton" parent="Layout/Transport"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "收听"
+
+
+[node name="Picker" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "打开录像"
+file_mode = 1
+access = 2
+filters = PackedStringArray("*.take,*.npr ; Replay")
+
+[node name="Audio" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+volume_db = -2.0
+
+[node name="ShotDialog" type="AcceptDialog" parent="."]
+unique_name_in_owner = true
+title = "射击参数"
+size = Vector2i(580, 520)
+exclusive = true
+
+[node name="ShotDetails" type="RichTextLabel" parent="ShotDialog"]
+unique_name_in_owner = true
+selection_enabled = true

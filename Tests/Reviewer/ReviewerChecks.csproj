@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <Compile Include="../../ReplayReviewer/SyncPreview.cs;../../ReplayReviewer/HubPackets.cs" />
+    <Compile Include="../../ReplayReviewer/Facility.cs" />
+    <Compile Include="../../ReplayReviewer/Recording.cs;../../ReplayReviewer/NetworkPreview.cs;../../ReplayReviewer/TakePreview.cs;../../ReplayReviewer/Shot.cs" />
+    <Compile Include="../../ReplaySystem/Runtime/Take.cs;../../ReplaySystem/Network/Recorder.cs" />
+  </ItemGroup>
+</Project>

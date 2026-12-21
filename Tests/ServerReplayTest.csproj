@@ -1,0 +1,53 @@
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" />
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <ProjectGuid>{8176DB21-6AF2-4D9F-B473-3805D10F3BB5}</ProjectGuid>
+    <RootNamespace>ServerReplayTest</RootNamespace>
+    <Deterministic>true</Deterministic>
+    <OutputType>Library</OutputType>
+    <AssemblyName>ServerReplayTest</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>11</LangVersion>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>..\packages\Lib.Harmony.2.4.2\lib\net48\0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <Import Project="..\GameReferences.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\ReplaySystem\ReplaySystem.csproj">
+      <Project>{EAC490FD-E569-4B4A-B61B-139EA066D076}</Project>
+      <Name>ReplaySystem</Name>
+      <Private>False</Private>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="ServerReplayTest.cs" />
+    <Compile Include="WireTest.cs" />
+    <Compile Include="AnimationTest.cs" />
+    <Compile Include="MixTest.cs" />
+    <Compile Include="ActorTest.cs" />
+    <Compile Include="AreaTest.cs" />
+    <Compile Include="BallTest.cs" />
+    <Compile Include="ContactTest.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

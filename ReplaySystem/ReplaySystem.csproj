@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{EAC490FD-E569-4B4A-B61B-139EA066D076}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>ReplaySystem</RootNamespace>
+    <AssemblyName>ReplaySystem</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>11</LangVersion>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DebugType>full</DebugType>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <ErrorReport>prompt</ErrorReport>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony, Version=2.4.2.0, Culture=neutral, processorArchitecture=MSIL">
+      <HintPath>..\packages\Lib.Harmony.2.4.2\lib\net48\0Harmony.dll</HintPath>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <Import Project="..\GameReferences.props" />
+  <ItemGroup>
+    <Compile Include="Items\ItemFrame.cs" />
+    <Compile Include="Items\ItemStage.cs" />
+    <Compile Include="Network\ForwardTrack.cs" />
+    <Compile Include="Network\IdentityMap.cs" />
+    <Compile Include="Network\Messages.cs" />
+    <Compile Include="Network\Recorder.cs" />
+    <Compile Include="Network\RpcReferences.cs" />
+    <Compile Include="Network\RpcTrack.cs" />
+    <Compile Include="Network\SyncCapture.cs" />
+    <Compile Include="Patches\ActionPatches.cs" />
+    <Compile Include="Patches\ShotCapture.cs" />
+    <Compile Include="Patches\CommandHintPatch.cs" />
+    <Compile Include="Patches\NetworkPatches.cs" />
+    <Compile Include="Patches\ReferencePatches.cs" />
+    <Compile Include="Players\ActionCapture.cs" />
+    <Compile Include="Players\ActionStage.cs" />
+    <Compile Include="Players\Motion.cs" />
+    <Compile Include="Players\PlayerFrame.cs" />
+    <Compile Include="Players\ActorLife.cs" />
+    <Compile Include="Players\PlayerImpacts.cs" />
+    <Compile Include="Players\VoiceTrack.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Commands\ReplayCommand.cs" />
+    <Compile Include="Commands\ReplaySubcommands.cs" />
+    <Compile Include="Runtime\AnimationRequest.cs" />
+    <Compile Include="Runtime\Director.cs" />
+    <Compile Include="Runtime\Plugin.cs" />
+    <Compile Include="Api\ReplayApi.cs" />
+    <Compile Include="Api\ReplayControl.cs" />
+    <Compile Include="Api\ReplayActorInfo.cs" />
+    <Compile Include="Runtime\RecordedPlayers.cs" />
+    <Compile Include="Runtime\PlaybackAccess.cs" />
+    <Compile Include="Runtime\ReplayArea.cs" />
+    <Compile Include="Runtime\Stage.cs" />
+    <Compile Include="Runtime\Take.cs" />
+    <Compile Include="Runtime\Timeline.cs" />
+    <Compile Include="World\SceneTrack.cs" />
+    <Compile Include="World\WorldFrame.cs" />
+    <Compile Include="World\WorldSnapshot.cs" />
+    <Compile Include="World\Scp018Track.cs" />
+    <Compile Include="World\WorldStage.cs" />
+    <Compile Include="World\ToyReuse.cs" />
+    <Compile Include="World\ContactTrack.cs" />
+    <None Include="packages.config" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <PropertyGroup>
+    <PostBuildEvent>if exist "$(APPDATA)\SCP Secret Laboratory\LabAPI\plugins\global\" copy /Y "$(TargetPath)" "$(APPDATA)\SCP Secret Laboratory\LabAPI\plugins\global\"</PostBuildEvent>
+  </PropertyGroup>
+</Project>
