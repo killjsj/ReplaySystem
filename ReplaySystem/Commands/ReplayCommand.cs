@@ -12,7 +12,7 @@ namespace ReplaySystem
         public override string Command => "replay";
         public override string[] Aliases { get; } = new[] { "take" };
         public override string Description => "Record or play a take. Enter replay for all commands.";
-        public string[] Usage => new[] { string.Join("/", AllCommands.Select(c => c.Command)), "[arguments]", "[@id before command]" };
+        public string[] Usage => new[] { string.Join("/", AllCommands.Where(c => c is ReplaySubcommand).Select(c => c.Command)), "[arguments]", "[@id before command]" };
 
         // LabAPI populates the tree from CommandHandler attributes. Other callers
         // can create the same tree without relying on the plugin loader.
