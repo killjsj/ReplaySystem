@@ -80,6 +80,37 @@ namespace ReplaySystem
             return false;
         }
 
+        // Stop at the first gap in the union, including overlapping boxes.
+        public float ClipRay(Ray ray, float length)
+        {
+            float end = 0;
+            var intervals = new List<(float Start, float End)>();
+            foreach (var (min, max) in boxes)
+            {
+                float lo = 0, hi = length;
+                for (int i = 0; i < 3; i++)
+                {
+                    float p = ray.origin[i], d = ray.direction[i];
+                    if (d == 0)
+                    {
+                        if (p < min[i] || p > max[i]) { hi = -1; break; }
+                        continue;
+                    }
+                    float a = (min[i] - p) / d, b = (max[i] - p) / d;
+                    lo = Mathf.Max(lo, Mathf.Min(a, b));
+                    hi = Mathf.Min(hi, Mathf.Max(a, b));
+                }
+                if (lo <= hi) intervals.Add((lo, hi));
+            }
+            intervals.Sort();
+            foreach (var interval in intervals)
+            {
+                if (interval.Start > end) break;
+                end = Mathf.Max(end, interval.End);
+            }
+            return end;
+        }
+
         public bool Contains(ReferenceHub hub)
         {
             if (hub == null) return false;

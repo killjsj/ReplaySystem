@@ -55,6 +55,16 @@
   </ItemGroup>
   <Import Project="..\GameReferences.props" />
   <ItemGroup>
+    <Reference Include="UnityEngine.UIElementsModule">
+      <HintPath>$(ManagedDir)\UnityEngine.UIElementsModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Items\ItemFrame.cs" />
     <Compile Include="Items\ItemStage.cs" />
     <Compile Include="Network\ForwardTrack.cs" />
@@ -75,12 +85,15 @@
     <Compile Include="Players\PlayerFrame.cs" />
     <Compile Include="Players\ActorLife.cs" />
     <Compile Include="Players\PlayerImpacts.cs" />
+    <Compile Include="Players\ShotPlayback.cs" />
     <Compile Include="Players\VoiceTrack.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Commands\ReplayCommand.cs" />
     <Compile Include="Commands\ReplaySubcommands.cs" />
     <Compile Include="Runtime\AnimationRequest.cs" />
     <Compile Include="Runtime\Director.cs" />
+    <Compile Include="Runtime\ReplayActions.cs" />
+    <Compile Include="Runtime\ReplayCountdown.cs" />
     <Compile Include="Runtime\Plugin.cs" />
     <Compile Include="Api\ReplayApi.cs" />
     <Compile Include="Api\ReplayControl.cs" />

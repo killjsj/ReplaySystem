@@ -35,6 +35,8 @@ namespace ReplaySystem
             Add(new RecordCommand());
             Add(new PlayCommand());
             Add(new AddCommand());
+            Add(new ActListCommand());
+            Add(new DelayCommand());
             Add(new ActiveCommand());
             Add(new StatusCommand());
             Add(new StopCommand());
@@ -44,6 +46,7 @@ namespace ReplaySystem
             Add(new SpeedCommand());
             Add(new LoopCommand());
             Add(new LiveFireCommand());
+            Add(new TracersCommand());
             Add(new DummyModeCommand());
             Add(new VoiceCommand());
             Add(new RpcLogCommand());

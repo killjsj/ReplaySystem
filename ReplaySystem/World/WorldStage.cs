@@ -17,6 +17,7 @@ namespace ReplaySystem
             public uint Id, Asset;
             public NetworkIdentity Native, Model;
             public WorldSnapshot Live;
+            public WorldSnapshot DetachedSource, DetachedPose;
             public bool Virtual, Invalidated, ReferenceOnly;
             public int SpeakerSlot = -1, BallSlot = -1;
             public Dictionary<NetworkConnectionToClient, BallCursor> BallViews;
@@ -68,8 +69,7 @@ namespace ReplaySystem
                 byLayout.Add(layout, list = new List<(uint, NetworkIdentity)>());
             list.Add((asset, id));
             if (prefab.TryGetComponent<InventorySystem.Items.ThrowableProjectiles.Scp018Projectile>(out _)) ballLayouts.Add(layout);
-            if (prefab.TryGetComponent<AdminToys.AdminToyBase>(out _) ||
-                prefab.TryGetComponent<AdminToys.SpawnableCullingParent>(out _)) toyLayouts.Add(layout);
+            if (WorldSnapshot.IsToy(id)) toyLayouts.Add(layout);
         }
 
         // The schema includes component type names, order and sync modes.
@@ -169,6 +169,7 @@ namespace ReplaySystem
 
         HashSet<uint> shared;
         bool animation;
+        ToyPlaybackMode mode;
         ToyReuse reuse;
         public NetworkIdentity Existing(uint recorded) =>
             bindings.TryGetValue(recorded, out var link) && !link.Virtual ? link.Native : reuse?.Resolve(recorded);
@@ -194,15 +195,37 @@ namespace ReplaySystem
             reuse.Apply(cursor.Objects);
         }
         bool IsToy(WorldSnapshot state) => toyLayouts.Contains(state.Layout);
+        WorldSnapshot DisplayState(WorldSnapshot state, Binding link, IdentityMap map)
+        {
+            if (mode != ToyPlaybackMode.NewOnly || !link.Virtual || !IsToy(state)) return state;
+            uint parent = state.ToyParent;
+            if (parent == 0 || map.Remap(parent) != 0) return state;
+            // A stationary child may still rotate or scale with a skipped parent.
+            var pose = state.WithoutParent(cursor.Objects, link.Model.TryGetComponent<AdminToys.TextToy>(out _),
+                link.DetachedSource == state ? link.DetachedPose : null);
+            link.DetachedSource = state;
+            return link.DetachedPose = pose;
+        }
+
+        bool Excluded(WorldSnapshot state)
+        {
+            if (IsToy(state))
+                return mode == ToyPlaybackMode.Ignore ||
+                    mode == ToyPlaybackMode.NewOnly && cursor.InitialObjects.Contains(state.Key.Recorded);
+            return (animation || Area != null) && !state.HasPhysics;
+        }
+
         public void Overlay(Take take, ArraySegment<byte> initial, bool animationMode, ToyPlaybackMode toyMode, bool primary)
         {
             animation = animationMode;
+            mode = toyMode;
+            if (mode == ToyPlaybackMode.NewOnly) cursor.InitialObjects = new HashSet<uint>();
             cursor.Load(take, 0, initial);
             if (toyMode == ToyPlaybackMode.ReuseExisting) reuse = new ToyReuse(cursor.Objects, toyLayouts, Area);
             if (primary) return;
             shared = new HashSet<uint>();
             foreach (var pair in cursor.Objects)
-                if (animation ? !IsToy(pair.Value) && !IsBall(pair.Value) : !pair.Value.HasPhysics && !(reuse != null && IsToy(pair.Value))) shared.Add(pair.Key);
+                if (!IsToy(pair.Value) && (animation ? !IsBall(pair.Value) : !pair.Value.HasPhysics)) shared.Add(pair.Key);
         }
 
         public void Promote() => shared = null;
@@ -222,7 +245,7 @@ namespace ReplaySystem
 
         Binding Bind(WorldSnapshot state, IdentityMap map)
         {
-            if (IsBall(state)) return VirtualBinding(state);
+            if (IsBall(state) || mode == ToyPlaybackMode.NewOnly && IsToy(state)) return VirtualBinding(state);
             var live = reuse != null && IsToy(state) ? reuse.Resolve(state.Key.Recorded) :
                 shared == null ? map.Resolve(state.Key) : null;
             if (live != null && !assigned.Contains(live) && WorldSnapshot.Eligible(live) &&
@@ -269,8 +292,7 @@ namespace ReplaySystem
             // Establish all reference mappings before any component is sent.
             foreach (var pair in cursor.Objects)
             {
-                if (shared?.Contains(pair.Key) == true || unsupported.Contains(pair.Key) ||
-                    (animation || Area != null) && !pair.Value.HasPhysics && !IsToy(pair.Value))
+                if (shared?.Contains(pair.Key) == true || unsupported.Contains(pair.Key) || Excluded(pair.Value))
                 {
                     map.Suppress(pair.Key);
                     continue;
@@ -300,6 +322,7 @@ namespace ReplaySystem
                 cursor.Objects.TryGetValue(pair.Key, out var state);
                 if (state != null && state.Hidden) state = null;
                 if (state == null) map.Suppress(pair.Key);
+                else state = DisplayState(state, link, map);
                 if (link.ReferenceOnly) continue;
                 if (!link.Virtual && (link.Live == null || WorldCapture.Changed(link.Native)))
                 {
@@ -325,14 +348,15 @@ namespace ReplaySystem
             if (emit)
                 foreach (var state in cursor.Transient)
                 {
-                    if ((animation || Area != null) && !state.HasPhysics && !IsToy(state)) continue;
+                    if (Excluded(state)) { map.Suppress(state.Key.Recorded); continue; }
                     var link = VirtualBinding(state);
                     if (link == null) { unsupported.Add(state.Key.Recorded); continue; }
                     FindSpeaker(link);
                     TrackSpeaker(link, state);
                     transient.Add(link);
                     map.BindVirtual(state.Key.Recorded, link.Id, link.Model, link.Views);
-                    foreach (var conn in ready) Present(conn, link, state, map);
+                    var display = DisplayState(state, link, map);
+                    foreach (var conn in ready) Present(conn, link, display, map);
                 }
             if (shared == null && Director.World == null) WorldCapture.Dirty.Clear();
         }

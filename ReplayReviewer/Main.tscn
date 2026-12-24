@@ -118,6 +118,13 @@ focus_mode = 0
 text = "图外设施"
 tooltip_text = "显示 079 底图轮廓外的门、电梯和固定设施"
 
+[node name="Spread" type="CheckButton" parent="Layout/MapBar"]
+unique_name_in_owner = true
+focus_mode = 0
+text = "散布"
+button_pressed = true
+tooltip_text = "青色为估算的最大散布范围，黄色为实际射线。点击射击参数查看每颗弹丸的偏角。"
+
 [node name="Status" type="Label" parent="Layout/MapBar"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
@@ -353,9 +360,17 @@ volume_db = -2.0
 [node name="ShotDialog" type="AcceptDialog" parent="."]
 unique_name_in_owner = true
 title = "射击参数"
-size = Vector2i(580, 520)
+size = Vector2i(630, 570)
 exclusive = true
 
-[node name="ShotDetails" type="RichTextLabel" parent="ShotDialog"]
+[node name="Body" type="VBoxContainer" parent="ShotDialog"]
+
+[node name="Pattern" type="Control" parent="ShotDialog/Body"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 164)
+mouse_filter = 2
+
+[node name="ShotDetails" type="RichTextLabel" parent="ShotDialog/Body"]
+unique_name_in_owner = true
+size_flags_vertical = 3
 selection_enabled = true

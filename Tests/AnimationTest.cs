@@ -29,6 +29,83 @@ public sealed partial class ServerReplayTest
     DecontaminationStatus originalDecon;
     Dummy gasTarget;
     int hazardEnd;
+    static Ray? observedRay;
+    static System.Collections.Generic.List<Ray> pellets;
+
+    [HarmonyPatch(typeof(HitscanHitregModuleBase), "ServerAppendPrescan")]
+    static class TraceProbe
+    {
+        [HarmonyPostfix]
+        static void ReadRay(Ray __0)
+        {
+            observedRay = __0;
+            pellets?.Add(__0);
+        }
+    }
+
+    Ray[] pattern;
+    void PelletTest(float elapsed)
+    {
+        switch (phase)
+        {
+            case 0:
+                Round.IsLobbyLocked = true;
+                gunner = Dummy.Spawn("Pellets");
+                gunner.SetRole(RoleTypeId.FacilityGuard, RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None);
+                Next(1);
+                break;
+            case 1 when elapsed > .55:
+                gunner.Position = origin;
+                gunner.IsNoclipEnabled = true;
+                gunner.CurrentItem = gunner.AddItem(ItemType.GunShotgun);
+                pistol = (Firearm)gunner.CurrentItem.Base;
+                Run("record " + label);
+                Next(2);
+                break;
+            case 2 when elapsed > .7:
+                pellets = new();
+                var module = pistol.AllSubcomponents.OfType<PumpActionModule>().Single();
+                module.AmmoStored = 1;
+                module.SyncCocked = 1;
+                AccessTools.Method(module.GetType(), "ServerProcessShot").Invoke(module, new object[] { null });
+                pattern = pellets.ToArray();
+                if (pattern.Length < 2) throw new Exception("Missing pellets");
+                pellets.Clear();
+                Next(3);
+                break;
+            case 3 when elapsed > 1:
+                Run("stop");
+                gunner.Despawn();
+                toyViewer = new ToyConnection();
+                Run($"actlist add play {label} tracers on livefire on");
+                Run($"actlist add play {label} tracers off livefire off");
+                Run("actlist start");
+                Next(4);
+                break;
+            case 4 when elapsed > 1.15:
+                if (pellets.Count != pattern.Length || toyViewer.Lines.Count != pattern.Length)
+                    throw new Exception($"Expected {pattern.Length} pellets, got {pellets.Count} rays / {toyViewer.Lines.Count} lines");
+                for (int i = 0; i < pattern.Length; i++)
+                    if (pellets[i].origin != pattern[i].origin || pellets[i].direction != pattern[i].direction)
+                        throw new Exception("Changed pellet " + i);
+                Log($"PASS {pattern.Length} exact shotgun pellets, independent concurrent tracers and livefire");
+                Run("stop");
+                toyViewer = null;
+                Disable();
+                Application.Quit();
+                break;
+        }
+    }
+
+    Ray originalRay;
+    void CheckTrace()
+    {
+        if (toyViewer.Lines.Count != 1 || toyViewer.Lines[0].Length != 2) throw new Exception("Expected one tracer");
+        var line = toyViewer.Lines[0];
+        if (line[0] != originalRay.origin || (line[1] - line[0]).normalized != originalRay.direction)
+            throw new Exception("Tracer deviated from the original shot");
+        toyViewer = null;
+    }
 
     void RecordGrenade(ItemType type, Vector3 position)
     {
@@ -142,6 +219,8 @@ public sealed partial class ServerReplayTest
                 var module = pistol.AllSubcomponents.OfType<AutomaticActionModule>().Single();
                 module.AmmoStored = 1;
                 AccessTools.Method(module.GetType(), "ServerShoot").Invoke(module, new object[] { null });
+                originalRay = observedRay ?? throw new Exception("No original ray");
+                observedRay = null;
                 RecordGrenade(ItemType.GrenadeFlash, origin + Vector3.right * 25 + Vector3.forward * 2);
                 RecordGrenade(ItemType.GrenadeHE, origin - Vector3.right * 25 + Vector3.forward * 4);
                 Scp914Upgrader.Upgrade(Array.Empty<Collider>(), Scp914Mode.DroppedAndPlayerTeleport, machine.KnobSetting);
@@ -185,10 +264,17 @@ public sealed partial class ServerReplayTest
                 scene = Live();
                 Run("record " + label + "_Mix");
                 animation = ReplayApi.Play(label, restore: false, onCompleted: id => finishedId = id);
+                toyViewer = new ToyConnection();
+                Run("@" + animation + " tracers on");
                 Next(8);
                 break;
             case 8 when PlaybackMilliseconds() >= 1350:
                 var running = Run("status");
+                CheckTrace();
+                if (!observedRay.HasValue || originalRay.origin != observedRay.Value.origin ||
+                    originalRay.direction != observedRay.Value.direction || !running.Contains("replayedRays=1 "))
+                    throw new Exception("Hit test ray changed");
+                Log("PASS exact hit test ray and tracer");
                 if (!running.Contains("subtitles=1 ") || !running.Contains("Recording " + label + "_Mix") ||
                     !running.Contains("nativePickups=0 copies=1 ") || !running.Contains("animation=True"))
                     throw new Exception("Unexpected mixed scene");
@@ -219,10 +305,16 @@ public sealed partial class ServerReplayTest
                     throw new Exception("Missing mixed recording");
                 Run("stop record");
                 animation = ReplayApi.Play(label + "_Mix", liveFire: false);
+                toyViewer = new ToyConnection();
+                ReplayApi.SetTracers(animation, true);
+                observedRay = null;
                 Next(20);
                 break;
             case 20 when PlaybackMilliseconds() >= 1450:
                 var replayed = Run("status");
+                CheckTrace();
+                if (observedRay.HasValue || !replayed.Contains("replayedRays=0 ")) throw new Exception("Visual trace fired a shot");
+                Log("PASS mixed trace with livefire off");
                 if (!replayed.Contains("shots=1 ") || !replayed.Contains("subtitles=1 ") ||
                     !replayed.Contains("explosions=2 ") || !replayed.Contains("gunSounds=1 ") ||
                     !Player.List.Any(p => !p.IsDestroyed && p.Role == RoleTypeId.FacilityGuard))
@@ -259,10 +351,14 @@ public sealed partial class ServerReplayTest
                     Vector3.Distance(intakeTarget.Position, intakeStart) > 2)
                     throw new Exception("Restore or fire toggle");
                 victim.Position = origin + Vector3.forward * 2;
-                Run("play " + label + " area 10 40 9 14 90 11");
+                toyViewer = new ToyConnection();
+                Run("play " + label + " area 10 40 9 14 90 11 tracers on livefire on");
                 Next(30);
                 break;
             case 30 when PlaybackMilliseconds() > 1350:
+                if (toyViewer.Lines.Count != 1 || Mathf.Abs(toyViewer.Lines[0][1].z - 11) > .001f)
+                    throw new Exception("Tracer escaped playback area");
+                toyViewer = null;
                 if (victim.Health < 100 || !Run("status").Contains("fired=1 "))
                     throw new Exception("Shot not fired or reached an outside player");
                 Run("stop play");

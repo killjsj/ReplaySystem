@@ -38,49 +38,111 @@ namespace ReplaySystem
                 Describe(args[0], true);
         }
 
+        static double DelaySeconds(string value)
+        {
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var delay) ||
+                !(delay >= 0 && delay <= int.MaxValue))
+                throw new ArgumentException("Delay must be a finite, non-negative number of seconds.");
+            return delay;
+        }
+
+        static string StartCommand(string verb, string[] args, double? prefix = null)
+        {
+            double delay = prefix ?? 0;
+            if (args.Length >= 2 && args[args.Length - 2].Equals("delay", StringComparison.OrdinalIgnoreCase))
+            {
+                if (prefix.HasValue) throw new ArgumentException("Specify the delay only once.");
+                delay = DelaySeconds(args[args.Length - 1]);
+                Array.Resize(ref args, args.Length - 2);
+            }
+            if (verb == "actlist")
+            {
+                if (args.Length != 0 && (args.Length != 1 || !args[0].Equals("start", StringComparison.OrdinalIgnoreCase)))
+                    throw new ArgumentException("Expected replay actlist start [delay seconds].");
+                return Launch(actions, delay);
+            }
+            return Launch(ParseActions(verb, args), delay, verb == "play");
+        }
+
+        abstract class StartActionCommand : ReplaySubcommand
+        {
+            protected override int Minimum => 1;
+            protected override int Maximum => int.MaxValue;
+            public override string[] Usage => new[] { "name/last", "[more.take ...]", "[startSeconds endSeconds]", "[signedSpeed]", "[area x1 y1 z1 x2 y2 z2]...", "[tracers on/off]", "[livefire on/off]", "[delay seconds]" };
+            protected override string Run(Playback selected, string[] args, ICommandSender sender) => StartCommand(Command, args);
+        }
+
         [CommandHandler(typeof(Director))]
-        sealed class RecordCommand : ReplaySubcommand
+        sealed class RecordCommand : StartActionCommand
         {
             public override string Command => "record";
             public override string Description => "Record all or the union of one or more world boxes.";
-            public override string[] Usage => new[] { "[name]", "[area x1 y1 z1 x2 y2 z2]..." };
-            protected override int Maximum => 1 + 7 * Take.MaxRegions;
+            public override string[] Usage => new[] { "[name]", "[area x1 y1 z1 x2 y2 z2]...", "[delay seconds]" };
             protected override int Minimum => 0;
-            protected override string Run(Playback selected, string[] args, ICommandSender sender)
-            {
-                var area = ReplayArea.Parse(ref args, 1);
-                Record(args.Length == 0 ? NewName() : args[0], area);
-                return Status();
-            }
         }
 
         [CommandHandler(typeof(Director))]
-        sealed class PlayCommand : ReplaySubcommand
+        sealed class PlayCommand : StartActionCommand
         {
             public override string Command => "play";
-            public override string Description => "Play a recording or restart the matching playback.";
-            public override string[] Usage => new[] { "name/last", "[startSeconds endSeconds]", "[signedSpeed]", "[area x1 y1 z1 x2 y2 z2]..." };
-            protected override int Maximum => 4 + 7 * Take.MaxRegions;
-            protected override int Minimum => 1;
-            protected override string Run(Playback selected, string[] args, ICommandSender sender)
-            {
-                Play(args, false);
-                return Status();
-            }
+            public override string Description => "Play takes together. A single matching playback restarts. Use .take for numeric names.";
         }
 
         [CommandHandler(typeof(Director))]
-        sealed class AddCommand : ReplaySubcommand
+        sealed class AddCommand : StartActionCommand
         {
             public override string Command => "add";
-            public override string Description => "Play another instance of a recording.";
-            public override string[] Usage => new[] { "name/last", "[startSeconds endSeconds]", "[signedSpeed]", "[area x1 y1 z1 x2 y2 z2]..." };
-            protected override int Maximum => 4 + 7 * Take.MaxRegions;
-            protected override int Minimum => 1;
+            public override string Description => "Play additional instances without restarting existing playbacks.";
+        }
+
+        [CommandHandler(typeof(Director))]
+        sealed class DelayCommand : ReplaySubcommand
+        {
+            public override string Command => "delay";
+            public override string Description => "Show a central countdown and start the requested actions together.";
+            public override string[] Usage => new[] { "seconds", "play/record/actlist/add", "[arguments]" };
+            protected override int Minimum => 2;
+            protected override int Maximum => int.MaxValue;
+            protected override string Run(Playback selected, string[] args, ICommandSender sender) =>
+                StartCommand(args[1].ToLowerInvariant(), args.Skip(2).ToArray(), DelaySeconds(args[0]));
+        }
+
+        [CommandHandler(typeof(Director))]
+        sealed class ActListCommand : ReplaySubcommand
+        {
+            public override string Command => "actlist";
+            public override string Description => "Edit the shared action list. Use add play <name> or add record [name].";
+            public override string[] Usage => new[] { "list/add/remove/clear/start", "[play/record or 1-based index]", "[arguments or delay seconds]" };
+            protected override int Minimum => 0;
+            protected override int Maximum => int.MaxValue;
+            static string ListActions() => actions.Count == 0 ? "Action list empty." :
+                string.Join("\n", actions.Select((action, i) => $"{i + 1}. {action}"));
+
             protected override string Run(Playback selected, string[] args, ICommandSender sender)
             {
-                Play(args, true);
-                return Status();
+                switch (args.Length == 0 ? "list" : args[0].ToLowerInvariant())
+                {
+                    case "list" when args.Length <= 1: return ListActions();
+                    case "add" when args.Length >= 2:
+                        string verb = args[1].ToLowerInvariant();
+                        if (verb != "play" && verb != "record") break;
+                        var entries = ParseActions(verb, args.Skip(2).ToArray());
+                        if (verb == "record" && actions.Any(x => x.IsRecord))
+                            throw new ArgumentException("Only one record action is allowed. Remove the current output first.");
+                        using (var check = new ActionBatch(false)) check.Prepare(entries, false);
+                        actions.AddRange(entries);
+                        return ListActions();
+                    case "remove" when args.Length == 2:
+                        if (!int.TryParse(args[1], out int index) || index < 1 || index > actions.Count)
+                            throw new ArgumentException("Unknown action number. Use replay actlist list.");
+                        actions.RemoveAt(index - 1);
+                        return ListActions();
+                    case "clear" when args.Length == 1:
+                        actions.Clear();
+                        return ListActions();
+                    case "start": return StartCommand(Command, args);
+                }
+                throw new ArgumentException("Usage: replay actlist list | add play/record ... | remove <number> | clear | start [delay seconds]");
             }
         }
 
@@ -88,13 +150,8 @@ namespace ReplaySystem
         sealed class ActiveCommand : ReplaySubcommand
         {
             public override string Command => "active";
-            public override string Description => "List playback IDs and their current positions.";
-            protected override string Run(Playback selected, string[] args, ICommandSender sender)
-            {
-                return playing.Count == 0 ? Status() : string.Join("\n", playing.Select(p =>
-                    $"{(p == focus ? "*" : " ")}@{p.Id} {p.Name} primary={p.Stage.Primary} " +
-                    $"{p.Timeline.Position / 1000:F3}s speed={p.Timeline.Speed} paused={p.Timeline.Paused}"));
-            }
+            public override string Description => "List active playbacks, recording and countdown.";
+            protected override string Run(Playback selected, string[] args, ICommandSender sender) => ActiveStatus();
         }
 
         [CommandHandler(typeof(Director))]
@@ -104,7 +161,7 @@ namespace ReplaySystem
             public override string Description => "Show recording or playback statistics.";
             protected override bool Addressable => true;
             protected override string Run(Playback selected, string[] args, ICommandSender sender) =>
-                Status(selected);
+                Status(selected) + (selected == null && delayed != null ? "\n" + DelayStatus() : "");
         }
 
         [CommandHandler(typeof(Director))]
@@ -112,7 +169,7 @@ namespace ReplaySystem
         {
             public override string Command => "stop";
             public override string Description => "Stop everything, just recording, all playback, or one playback.";
-            public override string[] Usage => new[] { "[record/play/@id]" };
+            public override string[] Usage => new[] { "[record/play/delay/@id]" };
             protected override int Minimum => 0;
             protected override bool Addressable => true;
             protected override string Run(Playback selected, string[] args, ICommandSender sender)
@@ -120,8 +177,20 @@ namespace ReplaySystem
                 if (args.Length == 1)
                 {
                     if (selected != null) throw new ArgumentException("Specify only one playback ID.");
-                    if (args[0].Equals("record", StringComparison.OrdinalIgnoreCase)) { StopRecording(); return Status(); }
-                    if (args[0].Equals("play", StringComparison.OrdinalIgnoreCase)) { StopPlaying(); return Status(); }
+                    if (args[0].Equals("delay", StringComparison.OrdinalIgnoreCase))
+                        return CancelDelay() ? "Countdown cancelled." : "No countdown active.";
+                    if (args[0].Equals("record", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (delayed?.Output != null) CancelDelay();
+                        StopRecording();
+                        return Status();
+                    }
+                    if (args[0].Equals("play", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (delayed?.Inputs.Count > 0) CancelDelay();
+                        StopPlaying();
+                        return Status();
+                    }
                     selected = FindPlayback(args[0]);
                 }
                 if (selected == null) { Stop(); return Status(); }
@@ -197,6 +266,14 @@ namespace ReplaySystem
             public override string Description => "Enable or disable replay effects on live players.";
             protected override void Set(Playback target, bool enabled) =>
                 target.Stage.LiveFire = enabled;
+        }
+
+        [CommandHandler(typeof(Director))]
+        sealed class TracersCommand : ToggleCommand
+        {
+            public override string Command => "tracers";
+            public override string Description => "Show recorded shot rays to all players independently of livefire.";
+            protected override void Set(Playback target, bool enabled) => target.Stage.Tracers = enabled;
         }
 
         [CommandHandler(typeof(Director))]

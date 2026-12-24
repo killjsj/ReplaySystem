@@ -3,7 +3,18 @@ using UnityEngine;
 
 namespace ReplaySystem
 {
-    public enum ToyPlaybackMode { All, ReuseExisting }
+    // Values are also persisted in pending animation requests and compiled into caller plugins.
+    public enum ToyPlaybackMode
+    {
+        /// <summary>Include both existing toys and later spawns.</summary>
+        All = 0,
+        /// <summary>Bind matching live toys and create virtual copies for missing ones.</summary>
+        ReuseExisting = 1,
+        /// <summary>Only spawn toys created after the beginning of the take, even in a subclip.</summary>
+        NewOnly = 2,
+        /// <summary>Skip recorded toys and their effects, including speaker audio.</summary>
+        Ignore = 3
+    }
 
     /// <summary>Server plugin entry points. Call on the game thread.</summary>
     public static partial class ReplayApi
@@ -116,7 +127,7 @@ namespace ReplaySystem
 
         internal static void ValidateModes(ToyPlaybackMode toyMode, int dummyMode)
         {
-            if (toyMode != ToyPlaybackMode.All && toyMode != ToyPlaybackMode.ReuseExisting)
+            if (!Enum.IsDefined(typeof(ToyPlaybackMode), toyMode))
                 throw new ArgumentOutOfRangeException(nameof(toyMode));
             if (dummyMode != 0 && dummyMode != 1) throw new ArgumentOutOfRangeException(nameof(dummyMode));
         }

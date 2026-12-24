@@ -76,7 +76,7 @@ namespace ReplaySystem
         public const uint SceneExtension = 0x374D5449;
         public const uint SubtitleExtension = 0x384D5449;
         public const uint Extension = 0x394D5449; // ITM9 adds role assignment counters and world interactions.
-        public const uint DamageExtension = 0x414D5449; // ITMA adds a review-only block after contacts.
+        public const uint DamageExtension = 0x414D5449; // ITMA adds shot rays and damage after contacts.
         public const uint BallExtension = 0x434D5449; // ITMC appends SCP-018 predictions after sync.
         public const uint SyncExtension = 0x424D5449; // ITMB adds a review-only delta after voice.
         readonly SyncCapture sync = new();
@@ -205,7 +205,7 @@ namespace ReplaySystem
         public bool HasWorld, HasPlayers;
         public double Clock;
         public readonly Dictionary<uint,PlayerFrame> Players = new();
-        public ArraySegment<byte> States, Actions, Contacts, Interactions, Scene, PublicEvents;
+        public ArraySegment<byte> States, Actions, Contacts, Damage, Interactions, Scene, PublicEvents;
         public bool Enabled;
         public bool Details;
 
@@ -224,7 +224,7 @@ namespace ReplaySystem
             Inventory.Clear();
             Events = Voice = World = Sync = Balls = default;
             Players.Clear();
-            Actions = States = Contacts = Interactions = Scene = PublicEvents = default;
+            Actions = States = Contacts = Damage = Interactions = Scene = PublicEvents = default;
             HasWorld = HasPlayers = false;
             Enabled = r.Remaining != 0;
             if (!Enabled) return;
@@ -259,7 +259,7 @@ namespace ReplaySystem
                 States = r.ReadArraySegmentAndSize();
                 Actions = r.ReadArraySegmentAndSize();
                 if (contacts) Contacts = r.ReadArraySegmentAndSize();
-                if (sync || version == ItemCapture.DamageExtension) r.ReadArraySegmentAndSize();
+                if (sync || version == ItemCapture.DamageExtension) Damage = r.ReadArraySegmentAndSize();
                 if (current || version == ItemCapture.InteractionExtension) Interactions = r.ReadArraySegmentAndSize();
                 if (current)
                 {

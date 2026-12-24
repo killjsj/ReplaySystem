@@ -85,6 +85,9 @@ public partial class Main : MarginContainer
         GetNode<CheckButton>("%ShowMap").Toggled += on => { radar.ShowMap = on; radar.Fit(); };
         GetNode<CheckButton>("%Pickups").Toggled += on => { radar.Pickups = on; radar.Refresh(); };
         GetNode<CheckButton>("%OffPlan").Toggled += on => { radar.OffPlan = on; radar.Refresh(); };
+        GetNode<CheckButton>("%Spread").Toggled += on => { radar.Spread = on; radar.Refresh(); };
+        var pattern = GetNode<Control>("%Pattern");
+        pattern.Draw += () => DrawPattern(pattern);
         GetNode<CheckButton>("%Toys").Toggled += on => { radar.Toys = on; radar.Refresh(); };
         GetNode<Button>("%Prev").Pressed += () => Step(-1);
         GetNode<Button>("%Next").Pressed += () => Step(1);
@@ -187,6 +190,7 @@ public partial class Main : MarginContainer
         events.QueueRedraw();
         events.CursorMs = voice.CursorMs = 0;
         GetNode<CheckButton>("%WorldView").Visible = source.Network;
+        GetNode<CheckButton>("%Spread").Visible = source.Shots.Count != 0;
         GetNode<CheckButton>("%WorldView").ButtonPressed = false;
         GetNode<CheckButton>("%Floor").Visible = GetNode<CheckButton>("%Pickups").Visible = !source.Network;
         GetNode<CheckButton>("%Floor").ButtonPressed = false;
@@ -220,7 +224,7 @@ public partial class Main : MarginContainer
         switchLog.Text = messages ? "查看事件" : "Messages";
         GetNode<Label>("%Section").Text = messages ?
             $"Messages   ·   {recording.Messages.Count:N0} 条   ·   方向 / 会话 / 连接 / Net ID / 通道 / 字节 / 消息类型" :
-            "Timeline   ·   紫 角色   蓝 地图   绿 物品   黄 枪线   红 命中与伤害    ·    下轨为选中玩家或 SpeakerToy 的音频";
+            "Timeline   ·   紫 角色   蓝 地图   绿 物品   黄 枪线   青 估算散布   红 命中与伤害    ·    下轨为选中音频";
     }
 
     void Inspect(Shot shot)
@@ -237,8 +241,39 @@ public partial class Main : MarginContainer
         Pause();
         var label = GetNode<RichTextLabel>("%ShotDetails");
         label.Text = inspected.Describe();
+        GetNode<Control>("%Pattern").Visible = inspected.HasAim;
+        GetNode<Control>("%Pattern").QueueRedraw();
         label.ScrollToLine(0);
         GetNode<AcceptDialog>("%ShotDialog").PopupCentered();
+    }
+
+    void DrawPattern(Control view)
+    {
+        if (inspected?.HasAim != true) return;
+        var teal = new Color("54dbc9");
+        var yellow = new Color("ffd66c");
+        var ink = new Color("bfd1e1");
+        var center = new Vector2(88, view.Size.Y / 2);
+        var dots = inspected.Rays.Select(r => inspected.Offset(r.Direction)).ToArray();
+        float max = dots.Length == 0 ? 0 : dots.Max(v => v.Length());
+        float scale = 68 / Mathf.Max(.001f, Mathf.Max(inspected.ConeDegrees, max));
+        float radius = inspected.ConeDegrees * scale;
+        view.DrawRect(new Rect2(Vector2.Zero, view.Size), new Color("101e2c"));
+        if (radius > .1f)
+        {
+            view.DrawCircle(center, radius, new Color(teal, .12f));
+            view.DrawArc(center, radius, 0, Mathf.Tau, 96, teal, 1.5f, true);
+        }
+        foreach (var axis in new[] { Vector2.Right, Vector2.Down })
+            view.DrawLine(center - axis * 75, center + axis * 75, new Color(ink, .42f));
+        foreach (var dot in dots) view.DrawCircle(center + dot * scale, 3.5f, yellow);
+        void Row(int y, string text, Color color) =>
+            view.DrawString(view.GetThemeDefaultFont(), new(186, y), text, fontSize: 15, modulate: color);
+        Row(31, "瞄准轴角度图   ·   十字中心为开枪时朝向", ink);
+        Row(62, $"估算散布半角   {inspected.ConeDegrees:0.###}°", teal);
+        Row(90, $"实测 {dots.Length} 条射线   ·   最大偏角 {max:0.###}°", yellow);
+        Row(119, inspected.EstimateNote, ink);
+        Row(143, "仅供复核，未计算遮挡或命中概率", ink);
     }
 
     void SelectSpeaker(int row)
@@ -415,7 +450,7 @@ public partial class Main : MarginContainer
         GetViewport().SetInputAsHandled();
     }
 
-    void Verify(string[] paths)
+    async void Verify(string[] paths)
     {
         int failures = 0;
         foreach (string path in paths)
@@ -448,6 +483,18 @@ public partial class Main : MarginContainer
                 var shots = s.Events.Where(e => e.Kind == Mark.Shot && e.Shot != null).Select(e => e.Shot).ToList();
                 foreach (var shot in shots)
                     if (shot.Rays.Count == 0 || shot.Describe().Length == 0) throw new InvalidDataException("Missing shot data");
+                if (shots.Count > 0)
+                {
+                    Jump(s.Shots[0].Index);
+                    Inspect(shots[0]);
+                    ShowShot();
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    if (!GetNode<Control>("%Pattern").IsVisibleInTree() ||
+                        !GetNode<RichTextLabel>("%ShotDetails").Text.Contains("偏角"))
+                        throw new InvalidDataException("Missing spread inspection");
+                    GetNode<AcceptDialog>("%ShotDialog").Hide();
+                }
                 GD.Print($"{Path.GetFileName(path)}: {s.Count} entries, {s.Events.Count} events, {samples} voice samples, {s.Voices.Keys.Count(k => k >= Recording.SpeakerBase)} controllers, {shots.Count} shots, {shots.Sum(s => s.Rays.Count)} rays");
                 if (!s.Network && File.Exists(Path.ChangeExtension(path, ".npr")))
                 {

@@ -30,8 +30,9 @@ namespace ReplaySystem
     {
         [ThreadStatic] internal static ReferenceHub AddingFor;
         public bool FireEnabled;
+        public readonly ShotPlayback Shots = new();
         public int Fired { get; private set; }
-        public void ResetFireCount() => Fired = 0;
+        public void ResetFireCount() => Fired = Shots.Drawn = Shots.Replayed = 0;
 
         // Replay the hit test only. Calling ServerShoot would spend ammo, send
         // another observer RPC and produce a second muzzle sound.
@@ -75,7 +76,9 @@ namespace ReplaySystem
             for (int i = 0; i < count; i++)
             {
                 int chamber = gun.AllSubcomponents[index] is PumpActionModule ? data[offset + 8 + i] : i;
-                hitreg.Fire(null, single ?? new BulletShotEvent(id, chamber));
+                var shot = Shots.Next(serial, held.Actor, gun.ItemTypeId);
+                if (shot != null && shot.Rays.Count == 0) continue;
+                Patches.ShotCapture.Fire(hitreg, single ?? new BulletShotEvent(id, chamber), shot);
                 Fired++;
             }
             PlayerEvents.OnShotWeapon(new PlayerShotWeaponEventArgs(gun.Owner, gun));
@@ -347,6 +350,7 @@ namespace ReplaySystem
             }
             legacyAudio = frame.Scene.Count == 0;
             pending.Clear();
+            Shots.Read(emit && (FireEnabled || Shots.Visible) ? frame.Damage : default, actors, Area);
             if (emit && frame.Interactions.Count != 0) PrepareInteractions(frame, track);
             previousHeld.Clear();
             foreach (var pair in carried)

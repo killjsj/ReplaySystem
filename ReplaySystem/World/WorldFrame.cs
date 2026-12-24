@@ -14,6 +14,9 @@ namespace ReplaySystem
         internal readonly NetworkWriter Balls = new();
         readonly Dictionary<uint, WorldSnapshot> states = new();
         readonly HashSet<uint> skipped = new(), seen = new();
+        // Only IDs are retained for toys outside the recording or hidden at time zero.
+        // Mark them if they later appear. No out-of-area snapshot is written.
+        readonly HashSet<uint> initiallyAbsent = new();
         readonly List<uint> removed = new();
         readonly Dictionary<uint, WorldSnapshot> transient = new();
         public static readonly HashSet<uint> Dirty = new();
@@ -46,8 +49,9 @@ namespace ReplaySystem
             return false;
         }
 
-        static void WriteState(NetworkWriter w, byte op, WorldSnapshot state)
+        void WriteState(NetworkWriter w, byte op, WorldSnapshot state)
         {
+            if (initiallyAbsent.Contains(state.Key.Recorded)) op |= 64;
             bool local = state.Position != state.WorldPosition;
             w.WriteByte((byte)(local ? op | 128 : op));
             if (local) w.WriteVector3(state.WorldPosition);
@@ -64,7 +68,11 @@ namespace ReplaySystem
             {
                 var id = pair.Value;
                 uint serial = pair.Key;
-                if (id == null || skipped.Contains(serial) || Director.RecordingArea?.Contains(id.transform.position) == false) continue;
+                if (id == null || skipped.Contains(serial)) continue;
+                bool outside = Director.RecordingArea?.Contains(id.transform.position) == false;
+                if (index == 0 && (outside || id.visible == Visibility.ForceHidden) && WorldSnapshot.IsToy(id))
+                    initiallyAbsent.Add(serial);
+                if (outside) continue;
                 states.TryGetValue(serial, out var old);
                 if (id.visible == Visibility.ForceHidden)
                 {
@@ -120,6 +128,8 @@ namespace ReplaySystem
     internal sealed class WorldCursor
     {
         public ReplayArea Area;
+        // Optional NewOnly baseline, collected before applying playback bounds.
+        public HashSet<uint> InitialObjects;
         public readonly Dictionary<uint, WorldSnapshot> Objects = new();
         public readonly List<WorldSnapshot> Transient = new();
         // Retain only the overwritten entries in the current 64-frame interval.
@@ -182,10 +192,11 @@ namespace ReplaySystem
             {
                 byte op = r.ReadByte();
                 Vector3? world = (op & 128) != 0 ? r.ReadVector3() : (Vector3?)null;
-                switch (op & 127)
+                switch (op & 63)
                 {
                     case 3:
                         var temp = WorldSnapshot.Read(r);
+                        if ((op & 64) != 0) InitialObjects?.Add(temp.Key.Recorded);
                         temp.WorldPosition = world ?? temp.Position;
                         if (Area?.Contains(temp.WorldPosition) != false) Transient.Add(temp);
                         break;
@@ -198,7 +209,8 @@ namespace ReplaySystem
                     case 2:
                         var state = WorldSnapshot.Read(r);
                         state.WorldPosition = world ?? state.Position;
-                        state.Hidden = (op & 127) == 2;
+                        state.Hidden = (op & 63) == 2;
+                        if (index == 0 || (op & 64) != 0) InitialObjects?.Add(state.Key.Recorded);
                         Save(index, state.Key.Recorded);
                         if (Area?.Contains(state.WorldPosition) == false) Objects.Remove(state.Key.Recorded);
                         else Objects[state.Key.Recorded] = state;

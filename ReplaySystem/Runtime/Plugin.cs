@@ -166,6 +166,7 @@ namespace ReplaySystem
             PlayerEvents.HitregApplyingDamage -= PlayerImpacts.FilterShots;
             InventorySystem.Items.Usables.UsableItemsController.ServerOnUsingCompleted -= RpcTrack.Completed;
             Director.Stop();
+            Director.ClearActions();
             ServerEvents.MapGenerating -= Director.Generating;
             ServerEvents.MapGenerated -= Director.Generated;
             ServerEvents.RoundRestarted -= Restart;

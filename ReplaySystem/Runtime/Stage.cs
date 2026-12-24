@@ -147,6 +147,7 @@ namespace ReplaySystem
         public bool Primary { get; private set; }
         public bool Animation { get; }
         public bool LiveFire { get; set; } = true;
+        public bool Tracers { get => items.Shots.Visible; set => items.Shots.Visible = value; }
         public bool RestoreOnStop { get; set; } = true;
         public int Fired => items.Fired;
         public RpcTrack Events { get; private set; }
@@ -155,7 +156,8 @@ namespace ReplaySystem
         double rate = 1, previousTime = -1;
         int end, clipStart;
         bool playAudio;
-        public string Stats => $"voice={voice.Enabled} voiceMessages={voice.Messages} deliveries={voice.Deliveries} " +
+        public string Stats => $"tracers={Tracers} drawnRays={items.Shots.Drawn} replayedRays={items.Shots.Replayed} " +
+            $"voice={voice.Enabled} voiceMessages={voice.Messages} deliveries={voice.Deliveries} " +
             $"announcements={scene.Announcements} waveEvents={scene.Waves} sceneUpdates={scene.Updates} subtitles={scene.Subtitles} doorLayoutMatch={matchesLayout} skippedTicks={skippedTicks} nativePickups={items.NativeCount} copies={items.CopyCount} {world.Stats} {contacts.Stats} {Actions.Stats}";
 
         public void Restart()
@@ -186,8 +188,8 @@ namespace ReplaySystem
             Animation = animation;
             ToyMode = toyMode;
             Primary = primary;
-            if (primary && Area == null) identities.IndexScene();
-            if (!primary || toyMode == ToyPlaybackMode.ReuseExisting)
+            if (primary && Area == null) identities.IndexScene(ToyMode);
+            if (!primary || toyMode != ToyPlaybackMode.All)
             {
                 // Only the oldest track owns shared scenery. Later tracks add
                 // their cast, carried items, new drops and newly spawned effects.
@@ -199,7 +201,7 @@ namespace ReplaySystem
 
         public void Promote()
         {
-            if (Area == null) identities.IndexScene();
+            if (Area == null) identities.IndexScene(ToyMode);
             items.Promote();
             world.Promote();
             Primary = true;

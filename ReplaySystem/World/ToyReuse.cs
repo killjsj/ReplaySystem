@@ -23,13 +23,6 @@ namespace ReplaySystem
         public NetworkIdentity Resolve(uint recorded) =>
             matches.TryGetValue(recorded, out var m) && m.Live != null && m.Live.netId == m.Id ? m.Live : null;
 
-        static uint Parent(WorldSnapshot state)
-        {
-            foreach (var part in state.Parts)
-                if (part.ParentOffset >= 0) return BitConverter.ToUInt32(part.Initial, part.ParentOffset);
-            return 0;
-        }
-
         static (uint, uint, int, int, int) Key(uint layout, uint parent, Vector3 pos) =>
             (layout, parent, Mathf.RoundToInt(pos.x * 100), Mathf.RoundToInt(pos.y * 100), Mathf.RoundToInt(pos.z * 100));
 
@@ -59,7 +52,7 @@ namespace ReplaySystem
             foreach (var state in initial.Values)
             {
                 if (!toyLayouts.Contains(state.Layout) || state.Hidden) continue;
-                uint parent = Parent(state);
+                uint parent = state.ToyParent;
                 if (!children.TryGetValue(parent, out var list)) children[parent] = list = new List<WorldSnapshot>();
                 list.Add(state);
             }
@@ -114,7 +107,7 @@ namespace ReplaySystem
             {
                 var m = pair.Value;
                 if (!objects.TryGetValue(pair.Key, out var state) || m.Last == state || state.Hidden ||
-                    m.Live == null || area?.Contains(m.Live.transform.position) == false || m.Live.netId != m.Id || Parent(state) != m.Parent) continue;
+                    m.Live == null || area?.Contains(m.Live.transform.position) == false || m.Live.netId != m.Id || state.ToyParent != m.Parent) continue;
                 if (!state.SamePose(m.Last))
                 {
                     Move(m.Live, state);

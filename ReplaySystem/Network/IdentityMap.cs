@@ -125,12 +125,15 @@ namespace ReplaySystem
         readonly Dictionary<uint, NetworkIdentity> dynamicObjects = new();
         readonly Dictionary<string, NetworkIdentity> scene = new(StringComparer.Ordinal);
 
-        public void IndexScene()
+        public void IndexScene(ToyPlaybackMode mode)
         {
             scene.Clear();
             foreach (var identity in NetworkServer.spawned.Values)
             {
                 if (identity == null) continue;
+                // A skipped or already-despawned toy RPC must not fall back to a live scene anchor.
+                if ((mode == ToyPlaybackMode.Ignore || mode == ToyPlaybackMode.NewOnly) &&
+                    WorldSnapshot.IsToy(identity)) continue;
                 var key = new ObjectKey(identity).StableAnchor;
                 if (key == null) continue;
                 // An ambiguous anchor must never select an arbitrary live object.

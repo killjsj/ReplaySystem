@@ -57,6 +57,7 @@ namespace ReplaySystem
                 StartSeconds = t.Start / 1000d, EndSeconds = t.End / 1000d, PositionSeconds = t.Position / 1000d,
                 Paused = t.Paused || Idle || p == null, Speed = t.Speed, Loop = t.Loop,
                 LiveFire = p?.Stage.LiveFire ?? queued.LiveFire, AnimationMode = p?.Stage.Animation ?? queued.Animation,
+                Tracers = p?.Stage.Tracers ?? queued.Tracers,
                 DummyMode = (DummyPlaybackMode)(p?.Stage.DummyMode ?? queued.DummyMode),
                 ToyMode = p?.Stage.ToyMode ?? queued.ToyMode, Areas = (p == null ? queued.Area : p.Stage.Area)?.Bounds
             };

@@ -187,7 +187,7 @@ internal sealed class TakePreview(Recording source)
         {
             int op = r.ReadByte();
             Vector3? absolute = (op & 128) != 0 ? r.Vec() : null;
-            op &= 127;
+            op &= 63; // 0x40 marks a toy that existed before entering the recording area.
             uint id = r.ReadUInt32();
             if (op == 0) { world = world.Remove(id); continue; }
             if (op > 3) throw new InvalidDataException("世界轨操作异常");

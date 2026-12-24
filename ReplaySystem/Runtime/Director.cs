@@ -15,6 +15,7 @@ namespace ReplaySystem
     public sealed partial class Director
     {
         static readonly Stopwatch Clock = new();
+        static readonly Stopwatch RunningTime = Stopwatch.StartNew();
         static string directory, legacy, name;
         static Take recording;
         internal static ReplayArea RecordingArea { get; private set; }
@@ -33,8 +34,7 @@ namespace ReplaySystem
             public Timeline Timeline;
             public Action<int> Completed;
             public bool ApiOwned;
-            readonly Stopwatch clock = new();
-            double last;
+            double? last;
             long appliedSeek;
 
             public Playback(string name, Take take, Timeline range, Door[] scene, bool matches, bool animation, int reservedId, ToyPlaybackMode toyMode, ReplayArea area)
@@ -54,21 +54,17 @@ namespace ReplaySystem
                 Timeline = range;
                 Stage.Restart();
                 Forward.Restart();
-                last = 0;
+                last = null;
                 appliedSeek = 0;
-                clock.Reset();
             }
 
-            public void Suspend() => clock.Stop();
-
-            public void Tick()
+            public void Tick(double now)
             {
-                double now = clock.Elapsed.TotalMilliseconds;
                 // Present an explicit seek at its exact timestamp before advancing.
                 // Otherwise the previous tick's elapsed time is counted after
                 // the jump, while the first post-seek frame suppresses events.
                 bool seeking = Timeline.Seeks != appliedSeek;
-                double elapsed = seeking ? 0 : now - last;
+                double elapsed = seeking ? 0 : now - (last ?? now);
                 // While filming at ordinary rates, a slow server frame must
                 // not discard an entire burst via Stage's catch-up guard.
                 // A 500 ms slice contains at most 11 samples at 20 Hz.
@@ -79,8 +75,7 @@ namespace ReplaySystem
                 Stage.Apply(Source, Timeline);
                 Forward.Tick(Timeline, seeking);
                 appliedSeek = Timeline.Seeks;
-                last = seeking ? clock.Elapsed.TotalMilliseconds : last + elapsed;
-                if (!Idle && !clock.IsRunning) clock.Start();
+                last = seeking || !last.HasValue ? now : last.Value + elapsed;
             }
 
             public void Dispose()
@@ -194,6 +189,7 @@ namespace ReplaySystem
 
         internal static void Stop()
         {
+            CancelDelay();
             StopRecording();
             StopPlaying();
         }
@@ -272,11 +268,13 @@ namespace ReplaySystem
             if (idle)
             {
                 Clock.Stop();
-                foreach (var p in playing) p.Suspend();
+                RunningTime.Stop();
                 Motion.Clear();
             }
-            else if (recording != null)
+            else
             {
+                RunningTime.Start();
+                if (recording == null) return;
                 due = 0;
                 Clock.Start();
             }
@@ -287,6 +285,8 @@ namespace ReplaySystem
             SetIdle(IdleMode.IdleModeActive);
             if (Idle) return;
             if (queuedReady && SeedSynchronizer.MapGenerated && !awaitingGeneration) ResumeAnimation();
+            TickDelay();
+            double frameTime = RunningTime.Elapsed.TotalMilliseconds;
             // Advance every playback at server frame rate. The recorder samples
             // the resulting scene separately, including the actors just posed.
             for (int i = 0; !Idle && i < playing.Count;)
@@ -294,7 +294,7 @@ namespace ReplaySystem
                 var playback = playing[i];
                 try
                 {
-                    playback.Tick();
+                    playback.Tick(frameTime);
                     if (playback.Timeline.Finished)
                     {
                         Close(playback);
@@ -342,6 +342,7 @@ namespace ReplaySystem
 
         static string SelectTake(string key)
         {
+            key = TakeName(key);
             var files = Files();
             // "last" must still find yesterday's take when automatic recording starts on boot.
             if (key == "last")
@@ -356,15 +357,20 @@ namespace ReplaySystem
             if (Idle || IdleMode.IdleModeActive) throw new InvalidOperationException("Server is idle");
             if (awaitingGeneration || !SeedSynchronizer.MapGenerated) throw new InvalidOperationException("Map not ready");
             if (Plugin.Harmony == null) throw new InvalidOperationException("ReplaySystem not ready");
+            ValidateOutput(label);
+            StopRecording();
+            name = label;
+            Begin(area);
+        }
+
+        static void ValidateOutput(string label)
+        {
             if (label.Length == 0 || label.Length > 64 || label == "last" || label == "off" ||
                 label.Any(c => !char.IsLetterOrDigit(c) && c != '-' && c != '_'))
                 throw new ArgumentException("Use 1-64 letters, digits, underscores or hyphens. Names last and off are reserved");
             string path = Path.Combine(directory, label);
             if (File.Exists(TakeFile(label)) || File.Exists(path + ".npr"))
                 throw new IOException("Name already used. Choose another take name.");
-            StopRecording();
-            name = label;
-            Begin(area);
         }
 
         static string ListTakes(int page)
@@ -456,13 +462,14 @@ namespace ReplaySystem
                     ReplayArea.Limit(input, area);
                     input.Dispose();
                     return QueueAnimation(selected, range, options.Speed, options.Restore, options.LiveFire, options.AnimationMode,
-                        options.OnCompleted, options.ToyMode, (int)options.DummyMode, area);
+                        options.OnCompleted, options.ToyMode, (int)options.DummyMode, area, options.Tracers);
                 }
                 var playback = Open(selected, input, range, options.AnimationMode, toyMode: options.ToyMode, area: area);
                 playback.Stage.DummyMode = (int)options.DummyMode;
                 playback.ApiOwned = true;
                 playback.Stage.RestoreOnStop = options.Restore;
                 playback.Stage.LiveFire = options.LiveFire;
+                playback.Stage.Tracers = options.Tracers;
                 playback.Completed = options.OnCompleted;
                 return playback.Id;
             }
@@ -480,41 +487,6 @@ namespace ReplaySystem
             playing.Add(playback);
             focus = playback;
             return playback;
-        }
-
-        static void Play(string[] args, bool duplicate)
-        {
-            if (Idle || IdleMode.IdleModeActive) throw new InvalidOperationException("Server is idle");
-            if (awaitingGeneration || !SeedSynchronizer.MapGenerated) throw new InvalidOperationException("Map not ready");
-            var area = ReplayArea.Parse(ref args, 4);
-            if (args.Length == 0) throw new ArgumentException("Missing recording name");
-            string selected = SelectTake(args[0]);
-            if (recording != null && selected == name)
-                throw new InvalidOperationException("Take is still recording. Use replay stop record first.");
-            var existing = duplicate ? null : playing.LastOrDefault(p => !p.ApiOwned && p.Name == selected &&
-                p.Stage.Area?.ToString() == ReplayArea.Limit(p.Source, area)?.ToString());
-            if (existing != null)
-            {
-                existing.Restart(Range(args, existing.Source.Duration));
-                focus = existing;
-                return;
-            }
-            var input = new Take(TakeFile(selected));
-            try
-            {
-                var range = Range(args, input.Duration);
-                if (input.Seed != SeedSynchronizer.Seed)
-                {
-                    // Prepare a stable name even for "last". Never abort the current take or restart a live round.
-                    PrepareSeed(selected);
-                    args[0] = selected;
-                    string command = duplicate ? "add" : "play";
-                    throw new InvalidOperationException($"Current seed={SeedSynchronizer.Seed}, required seed={input.Seed}. " +
-                        $"Seed prepared. Restart the round, then run replay {command} {string.Join(" ", args)}{area}. Cancel with replay prepare off.");
-                }
-                Open(selected, input, range, area: area);
-            }
-            catch { input.Dispose(); throw; }
         }
 
         static string RecordingStatus() =>

@@ -16,6 +16,7 @@ namespace ReplaySystem
         public bool Restore { get; set; } = true;
         /// <summary>Allow effects on live players. Damage and deaths are never rolled back.</summary>
         public bool LiveFire { get; set; } = true;
+        public bool Tracers { get; set; }
         /// <summary>Restart the round on seed mismatch. Defaults to using current terrain.</summary>
         public bool ResetSeed { get; set; }
         public ToyPlaybackMode ToyMode { get; set; }
@@ -52,6 +53,7 @@ namespace ReplaySystem
         public bool Paused { get; internal set; }
         public bool Loop { get; internal set; }
         public bool LiveFire { get; internal set; }
+        public bool Tracers { get; internal set; }
         public bool AnimationMode { get; internal set; }
         public DummyPlaybackMode DummyMode { get; internal set; }
         public ToyPlaybackMode ToyMode { get; internal set; }
@@ -76,6 +78,7 @@ namespace ReplaySystem
         public static bool SetSpeed(int id, double speed) => Director.Edit(id, t => t.SetSpeed(speed));
         public static bool SetLoop(int id, bool loop) => Director.Edit(id, t => t.Loop = loop);
         public static bool SetLiveFire(int id, bool enabled) => Director.EditStage(id, (s,t) => s.LiveFire = enabled);
+        public static bool SetTracers(int id, bool enabled) => Director.EditStage(id, (s,t) => s.Tracers = enabled);
         public static bool SetVoice(int id, bool enabled) => Director.EditStage(id, (s,t) => s.ToggleVoice(t, enabled));
         public static bool SetDummyMode(int id, DummyPlaybackMode mode)
         {

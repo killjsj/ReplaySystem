@@ -44,7 +44,8 @@ internal partial class Radar : Control
         waypoint = wp;
         if (autoFit && (Local || !ShowMap || !Map.Available || baseKey.Revision != Map.Revision || baseKey.Local != Local))
             Fit();
-        else Refresh();
+        else 
+            Refresh();
     }
 
     public void Fit()
@@ -79,7 +80,7 @@ internal partial class Radar : Control
     readonly List<Target> actors = new(), objects = new(), items = new();
     public Action<string> Hover;
     public Action<MapObject> SelectObject;
-    public bool Toys = true, OffPlan;
+    public bool Toys = true, OffPlan, Spread = true;
     Vector3? highlight;
     Vector2 press;
     bool down, dragging;
@@ -329,6 +330,36 @@ internal partial class Radar : Control
         for (float y = origin.Y % spacing; y < Size.Y; y += spacing) grid.DrawLine(new(0, y), new(Size.X, y), line);
     }
 
+    void DrawSpread(Shot shot)
+    {
+        if (!shot.HasAim || !VisibleHeight(shot.Origin.Y)) return;
+        var start = Project(WorldPoint(shot.Origin));
+        var forward = Point(shot.Axis);
+        var (half, reach) = shot.PlanView();
+        var edge = new Color("54dbc9");
+        float radius = reach * zoom;
+        if (radius < .5f) return;
+        var fill = new Color(edge, .13f);
+        if (half >= Mathf.Pi)
+        {
+            DrawCircle(start, radius, fill);
+            DrawArc(start, radius, 0, Mathf.Tau, 80, edge, 1, true);
+        }
+        else if (radius * half > .05f)
+        {
+            int n = Mathf.Max(4, Mathf.CeilToInt(half * 32));
+            var fan = new Vector2[n + 2];
+            fan[0] = start;
+            for (int i = 0; i <= n; i++)
+                fan[i + 1] = start + Vector2.FromAngle(forward.Angle() + half * (2f * i / n - 1)) * radius;
+            DrawColoredPolygon(fan, fill);
+            DrawPolyline(fan, edge, 1, true);
+            DrawLine(fan[^1], start, edge, 1, true);
+        }
+        if (!forward.IsZeroApprox())
+            DrawDashedLine(start, start + forward * (shot.Range * zoom), new Color(edge, .8f), 1, 5);
+    }
+
     public override void _Draw()
     {
         actors.Clear();
@@ -347,7 +378,7 @@ internal partial class Radar : Control
         for (int i = Recording.LastAt(recording.Events, index); i >= 0; i--)
         {
             var e = recording.Events[i];
-            if (recording.Time(index) - e.Ms > 450) break;
+            if (recording.Time(index) - e.Ms > 100) break;
             if (e.Waypoint != waypoint) continue;
             frame.Actors.TryGetValue(e.Actor, out var actor);
             float? height = e.Height ?? actor?.Pos?.Y;
@@ -355,6 +386,7 @@ internal partial class Radar : Control
             var color = Timeline.Tint(e.Kind);
             if (e.Kind == Mark.Shot && e.Shot is Shot shot)
             {
+                if (Spread) DrawSpread(shot);
                 foreach (var ray in shot.Rays)
                 {
                     if (!VisibleHeight(ray.Start.Y)) continue;

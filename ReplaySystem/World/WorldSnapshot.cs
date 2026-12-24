@@ -214,6 +214,40 @@ namespace ReplaySystem
             w.Position = end;
         }
 
+        // A new child can outlive the decision to omit its recorded parent.
+        // Rewrite only the base toy pose, keeping the cached recording immutable.
+        public ComponentSnapshot WithoutParent(WorldSnapshot world, bool text)
+        {
+            int full = 0, delta = 16; // SyncObject and SyncVar masks
+            if (text || PlayerTimes)
+            {
+                // TextToy.Arguments or InvisibleInteractableToy's player dictionary
+                // precedes the base pose. Delta adds CLEAR and one ADD per entry.
+                using var r = NetworkReaderPool.Get(new ArraySegment<byte>(Initial));
+                int count = checked((int)r.ReadUInt());
+                if (text)
+                    for (int i = 0; i < count; i++) r.ReadString();
+                else r.ReadBytesSegment(checked(count * 8));
+                full = r.Position + 4; // pending change count
+                delta += r.Position + 1 + count;
+            }
+            using var pose = NetworkWriterPool.Get();
+            pose.WriteVector3(world.Position);
+            pose.WriteQuaternion(world.Rotation);
+            pose.WriteVector3(world.Scale);
+            var bytes = pose.ToArraySegment();
+            var copy = (ComponentSnapshot)MemberwiseClone();
+            copy.Initial = (byte[])Initial.Clone();
+            Buffer.BlockCopy(bytes.Array, bytes.Offset, copy.Initial, full, bytes.Count);
+            Array.Clear(copy.Initial, ParentOffset, 4);
+            if (Update != null)
+            {
+                copy.Update = (byte[])Update.Clone();
+                Buffer.BlockCopy(bytes.Array, bytes.Offset, copy.Update, delta, bytes.Count);
+            }
+            return copy;
+        }
+
         public static bool Equal(byte[] left, byte[] right)
         {
             if (left == right) return true;
@@ -225,6 +259,9 @@ namespace ReplaySystem
 
     internal sealed class WorldSnapshot
     {
+        internal static bool IsToy(NetworkIdentity id) => id.TryGetComponent<AdminToys.AdminToyBase>(out _) ||
+            id.TryGetComponent<AdminToys.SpawnableCullingParent>(out _);
+
         public bool Hidden;
         public ObjectKey Key;
         public uint Asset, Layout;
@@ -232,6 +269,39 @@ namespace ReplaySystem
         public Vector3 Position, Scale, WorldPosition;
         public Quaternion Rotation;
         public ComponentSnapshot[] Parts;
+
+        public uint ToyParent
+        {
+            get
+            {
+                foreach (var part in Parts)
+                    if (part.ParentOffset >= 0) return BitConverter.ToUInt32(part.Initial, part.ParentOffset);
+                return 0;
+            }
+        }
+
+        public WorldSnapshot WithoutParent(Dictionary<uint, WorldSnapshot> objects, bool text, WorldSnapshot cached)
+        {
+            var rotation = Rotation;
+            var scale = Scale;
+            uint parent = ToyParent;
+            // The world position is stored verbatim. Rotation and scale are local.
+            for (int i = 0; i < 64 && parent != 0 && objects.TryGetValue(parent, out var p); i++)
+            {
+                rotation = p.Rotation * rotation;
+                scale = Vector3.Scale(p.Scale, scale);
+                parent = p.ToyParent;
+            }
+            if (cached != null && cached.Rotation == rotation && cached.Scale == scale) return cached;
+            var copy = (WorldSnapshot)MemberwiseClone();
+            copy.Position = WorldPosition;
+            copy.Rotation = rotation;
+            copy.Scale = scale;
+            copy.Parts = (ComponentSnapshot[])Parts.Clone();
+            for (int i = 0; i < Parts.Length; i++)
+                if (Parts[i].ParentOffset >= 0) copy.Parts[i] = Parts[i].WithoutParent(copy, text);
+            return copy;
+        }
 
         public static bool Eligible(NetworkIdentity id)
         {

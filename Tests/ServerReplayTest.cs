@@ -485,7 +485,7 @@ public sealed partial class ServerReplayTest : LabApi.Loader.Features.Plugins.Pl
             open.Invoke(hub.serverRoles, null);
             var hints = conn.Commands;
             if (conn.Syncs != 1 || hints == null || hints[0].Command != "replay" || hints[0].Hidden ||
-                hints[0].AliasOf != null || hints[0].Usage.Length == 0 || hints[0].Usage[0].Split('/').Length != 20 ||
+                hints[0].AliasOf != null || hints[0].Usage.Length == 0 || hints[0].Usage[0].Split('/').Length != 23 ||
                 hints.Count(c => c.Command.StartsWith("repl", StringComparison.OrdinalIgnoreCase)) != 1 ||
                 !hints.Any(c => c.Command == "take" && c.AliasOf == "replay") ||
                 !hints.Any(c => c.Command == "wave"))
@@ -505,7 +505,7 @@ public sealed partial class ServerReplayTest : LabApi.Loader.Features.Plugins.Pl
         var tree = Director.Create();
         tree.LoadGeneratedCommands();
         var expected = tree.AllCommands.Select(c => c.Command).OrderBy(x => x).ToArray();
-        if (expected.Length != 20 || !expected.SequenceEqual(loaded.AllCommands.Select(c => c.Command).OrderBy(x => x)) ||
+        if (expected.Length != 23 || !expected.SequenceEqual(loaded.AllCommands.Select(c => c.Command).OrderBy(x => x)) ||
             loaded.AllCommands.Any(c => !(c is CommandSystem.IUsageProvider)))
             throw new Exception("Incomplete replay command tree");
         var sender = new ServerConsoleSender();
@@ -809,6 +809,8 @@ public sealed partial class ServerReplayTest : LabApi.Loader.Features.Plugins.Pl
     {
         // This isolated server has no human clients. AreaTest enables idle explicitly to test its transitions.
         if (phase == 0 && ServerStatic.ServerPort == 17787) IdleMode.IdleModeEnabled = false;
+        if (Environment.GetEnvironmentVariable("REPLAY_TEST_TOYS") == "1") { ToyModeTest(elapsed); return; }
+        if (Environment.GetEnvironmentVariable("REPLAY_TEST_PELLETS") == "1") { PelletTest(elapsed); return; }
         if (Environment.GetEnvironmentVariable("REPLAY_TEST_BALL") == "1") { BallTest(elapsed); return; }
         if (Environment.GetEnvironmentVariable("REPLAY_TEST_AREA") == "1") { AreaTest(elapsed); return; }
         if (Environment.GetEnvironmentVariable("REPLAY_TEST_CONTACT") == "1") { ContactTest(elapsed); return; }

@@ -310,6 +310,12 @@ try
         data.Voices[Recording.SpeakerBase + 255].Last().Ms == 50, "speaker controllers");
     var shot = data.Events.Single(e => e.Kind == Mark.Shot).Shot;
     Check(shot.Rays.Count == 2 && shot.Rays[1].Hits.Single().Z == 7 && shot.Range == 55, "pellets");
+    Check(shot.HasAim && shot.ConeDegrees > 1.1f && shot.ConeDegrees < 1.11f &&
+        shot.Offset(Vector3.Back) == Vector2.Zero && shot.Offset(Vector3.Right).X == 90 &&
+        shot.Offset(Vector3.Up).Y == -90, "spread and angular coordinates");
+    var spreadPlan = shot.PlanView();
+    Check(Math.Abs(spreadPlan.Reach - 55) < .001 && Math.Abs(Mathf.RadToDeg(spreadPlan.HalfAngle) -
+        shot.ConeDegrees) < .001 && shot.RadiusAt(10) > .19f && shot.Describe().Contains("偏角"), "spread projection");
     Check(shot.Damage.Count == 1 && data.Events.Count(e => e.Kind == Mark.Item) == 3, "damage and use");
     Check(data.At(1).PartialSync && data.At(1).Sync[1].Matches("TargetState", 1), "legacy field decoding");
     Check(data.At(1).World[1].Open && !data.At(0).World[1].Open, "door");

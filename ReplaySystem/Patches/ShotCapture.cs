@@ -19,23 +19,41 @@ namespace ReplaySystem.Patches
     internal sealed class ShotCapture
     {
         [ThreadStatic] static ShotCapture current;
+        [ThreadStatic] static ShotEvent replayEvent;
+        [ThreadStatic] static ShotPlayback.Shot pending;
+        readonly ShotPlayback.Shot playback;
+        int pellet;
         readonly ActionCapture track;
         readonly HitscanHitregModuleBase module;
         uint id;
         bool failed;
         internal static uint CurrentId => current?.id ?? 0;
 
-        ShotCapture(ActionCapture owner, HitscanHitregModuleBase module)
+        internal static void Fire(IHitregModule hitreg, ShotEvent shot, ShotPlayback.Shot rays)
+        {
+            var previousEvent = replayEvent;
+            var previousShot = pending;
+            replayEvent = shot;
+            pending = rays;
+            try { hitreg.Fire(null, shot); }
+            finally { replayEvent = previousEvent; pending = previousShot; }
+        }
+
+        ShotCapture(ActionCapture owner, HitscanHitregModuleBase module, ShotPlayback.Shot replay)
         {
             track = owner;
             this.module = module;
+            playback = replay;
         }
 
         [HarmonyPrefix]
-        static void Prefix(HitscanHitregModuleBase __instance, out ShotCapture __state)
+        static void Prefix(HitscanHitregModuleBase __instance, ShotEvent __1, out ShotCapture __state)
         {
             __state = current;
-            current = Director.Actions == null || Director.RecordingArea?.Contains(__instance.Firearm.Owner) == false ? null : new ShotCapture(Director.Actions, __instance);
+            var replay = ReferenceEquals(__1, replayEvent) ? pending : null;
+            var record = Director.Actions;
+            if (record != null && Director.RecordingArea?.Contains(__instance.Firearm.Owner) == false) record = null;
+            current = record == null && replay == null ? null : new ShotCapture(record, __instance, replay);
         }
 
         [HarmonyFinalizer]
@@ -86,18 +104,30 @@ namespace ReplaySystem.Patches
                 yield return AccessTools.Method(typeof(DisruptorHitregModule), "PrescanSingle");
             }
 
+            static readonly AccessTools.FieldRef<DisruptorHitregModule, Ray> LastDisruptorRay =
+                AccessTools.FieldRefAccess<DisruptorHitregModule, Ray>("_lastShotRay");
+
             [HarmonyPrefix]
-            static void Prefix(HitscanResult __1, out (int Obstacles, int Targets) __state)
+            static bool Prefix(HitscanHitregModuleBase __instance, ref Ray __0, HitscanResult __1,
+                out (int Obstacles, int Targets) __state)
             {
                 __state = (__1.Obstacles.Count, __1.Destructibles.Count);
+                var shot = current;
+                if (shot?.playback == null || shot.module != __instance) return true;
+                // Replace the final ray after spread and barrel offsets. A newer
+                // prefab with extra pellets must not invent unrecorded hits.
+                if (shot.pellet >= shot.playback.Rays.Count) return false;
+                __0 = shot.playback.Rays[shot.pellet++];
+                if (__instance is DisruptorHitregModule disruptor) LastDisruptorRay(disruptor) = __0;
+                return true;
             }
 
             [HarmonyPostfix]
             static void Postfix(HitscanHitregModuleBase __instance, Ray __0, HitscanResult __1,
-                (int Obstacles, int Targets) __state)
+                (int Obstacles, int Targets) __state, bool __runOriginal)
             {
                 var shot = current;
-                if (shot == null || shot.failed || shot.module != __instance || shot.track != Director.Actions ||
+                if (!__runOriginal || shot?.track == null || shot.failed || shot.module != __instance || shot.track != Director.Actions ||
                     Director.RecordingArea?.Contains(__0.origin) == false) return;
                 var w = shot.track.DamageLog;
                 int offset = w.Position;
